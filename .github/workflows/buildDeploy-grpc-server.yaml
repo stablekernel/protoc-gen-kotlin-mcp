@@ -1,108 +1,57 @@
-name: Build and Release Ktor Grpc & MCP Servers
+name: Build Kotlin MCP plugin and examples
 
 on:
+  pull_request:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version number for the release (e.g. 1.0-SNAPSHOT or 1.0)'
+        description: Release version without the v prefix
         required: true
         type: string
 
-env:
-  PROJECT_NAME: protoc-gen-kotlin-mcp-server
-  SYSTEM_TAG: protoc-gen-kotlin-mcp-server
-  REGION: us-east-1
-  SERVICE_NAME: protoc-gen-kotlin-mcp-server
+permissions:
+  contents: read
 
 jobs:
-  build-deploy:
-    name: Build JAR and Docker Image
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
-          cache: gradle
-
-      # Gradle Setup
-      - name: Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
-
-      - name: Build Ktor gRPC Server and MCP Topeka Server
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Generate, compile, test and package
         env:
-          VERSION: ${{ github.event.inputs.version }}
-        run: |
-          ./gradlew clean ktlintCheck
-          ./gradlew grpc-server:generateProto
-          ./scripts/generateProtos.sh
-          ./gradlew buildFatJar -Pversion=${VERSION}
+          VERSION: ${{ inputs.version || '1.0-SNAPSHOT' }}
+        run: ./gradlew build -Pversion="$VERSION"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: distributions
+          path: |
+            build/distributions/*.zip
+            mcp-proto/build/distributions/*.zip
+            grpc-server/build/distributions/*.zip
+            mcp-runtime/build/libs/*.jar
 
-#      # Install Docker Compose
-#      - name: Install Docker Compose
-#        run: |
-#          sudo curl -L "https://github.com/docker/compose/releases/download/v2.36.0/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-#          sudo chmod +x /usr/local/bin/docker-compose
-#          docker-compose --version
-#
-#      # Build Docker Image
-#      - name: Build Docker Image
-#        working-directory: ./grpc-server
-#        env:
-#          REGISTRY: ${{ env.REGISTRY }}
-#          PROJECT_NAME: ${{ env.PROJECT_NAME }}
-#          JAR_VERSION: ${{ github.event.inputs.version }}
-#        run: |
-#          docker compose build protoc-gen-kotlin-grpc-server
-#
-#      # Push Docker Image
-#      - name: Push Docker Image
-#        working-directory: ./grpc-server
-#        env:
-#          REGISTRY: ${{ env.REGISTRY }}
-#          PROJECT_NAME: ${{ env.PROJECT_NAME }}
-#          JAR_VERSION: ${{ github.event.inputs.version }}
-#        run: |
-#          docker compose push protoc-gen-kotlin-grpc-server
-#
-#      # Build Docker Image
-#      - name: Build Docker Image
-#        working-directory: ./mcp-server
-#        env:
-#          REGISTRY: ${{ env.REGISTRY }}
-#          PROJECT_NAME: ${{ env.PROJECT_NAME }}
-#          JAR_VERSION: ${{ github.event.inputs.version }}
-#        run: |
-#          docker compose build protoc-gen-kotlin-mcp-server
-#
-#      # Push Docker Image
-#      - name: Push Docker Image
-#        working-directory: ./mcp-server
-#        env:
-#          REGISTRY: ${{ env.REGISTRY }}
-#          PROJECT_NAME: ${{ env.PROJECT_NAME }}
-#          JAR_VERSION: ${{ github.event.inputs.version }}
-#        run: |
-#          docker compose push protoc-gen-kotlin-mcp-server
-
-      # Create Release and Upload JAR
-      - name: Create Release and Upload JAR
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+      - name: Release plugin, runtime and examples
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
         run: |
-          TAG_NAME="v${VERSION}"
-          RELEASE_NAME="$TAG_NAME"
-          JAR_PATH="./grpc-server/build/libs/protoc-gen-kotlin-grpc-server-${VERSION}.jar"
-          JAR_PATH2="./mcp-proto/build/libs/protoc-gen-kotlin-mcp-server-${VERSION}.jar"
-          ZIP_PATH="protoc-gen-kotlin-mcp-server-${VERSION}.zip"
-          zip $ZIP_PATH $JAR_PATH $JAR_PATH2
-          gh release create $TAG_NAME $ZIP_PATH --title "$RELEASE_NAME" --notes "protoc-gen-kotlin-mcp-server $TAG_NAME released"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes \
+            build/distributions/*.zip mcp-proto/build/distributions/*.zip \
+            grpc-server/build/distributions/*.zip mcp-runtime/build/libs/*.jar

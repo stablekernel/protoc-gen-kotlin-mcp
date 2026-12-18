@@ -1,33 +1,27 @@
 package com.stablekernel.grpc.server
 
-import io.ktor.server.engine.embeddedServer
-import io.modelcontextprotocol.kotlin.sdk.Implementation
-import io.modelcontextprotocol.kotlin.sdk.client.Client
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
+import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
+
+/** The stdio example uses a private ephemeral port. The standalone server can bind a fixed port. */
+class VibeBackend(port: Int = 0, host: String = "127.0.0.1") : AutoCloseable {
+    private val server = NettyServerBuilder.forAddress(InetSocketAddress(host, port))
+        .addService(VibeService())
+        .build()
+        .start()
+
+    val port: Int get() = server.port
+
+    fun awaitTermination() = server.awaitTermination()
+
+    override fun close() {
+        if (!server.shutdown().awaitTermination(5, TimeUnit.SECONDS)) server.shutdownNow()
+    }
+}
 
 fun main() {
-    val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val client =
-        Client(
-            Implementation(
-                name = "protoc-gen-kotlin-mcp-server",
-                version = "1.0.",
-            ),
-        )
-    embeddedServer(GRpc, configure = {
-        port = 2345
-        serverConfigurer = {
-            addService(
-                VibeService(),
-            )
-        }
-    }) {
-    }.start(wait = true)
-    coroutineScope.launch {
-        println("Closing MCP client connection...")
-        client.close()
-    }
+    val backend = VibeBackend(port = 2345, host = System.getenv("VIBE_GRPC_HOST") ?: "127.0.0.1")
+    Runtime.getRuntime().addShutdownHook(Thread { backend.close() })
+    backend.awaitTermination()
 }

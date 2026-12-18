@@ -6,7 +6,8 @@ option go_package = "examples/gen/example/v1;examplev1";
 
 // The request to set the vibe of the server
 message SetVibeRequest {
-  //The vibe of the server to be set
+  // The vibe of the server to be set. Must match \d+ or a `code` like
+  // "chill", and must not contain a literal newline.
   string vibe = 1;
 }
 
@@ -64,6 +65,8 @@ message VibeScalar {
   sfixed64 vibe_sfixed64 = 13;
   // The details of the vibe bool
   bool vibe_bool = 14;
+  // the details of the vibe bytes
+  bytes vibe_bytes = 15;
 
   // The details of the vibe string
   enum VibeEnum {
@@ -103,6 +106,8 @@ message VibeArray {
   repeated sfixed64 vibe_sfixed64s = 13;
   // The details of the vibe bool array
   repeated bool vibe_bools = 14;
+  // the details of the vibe bytes array
+  repeated bytes vibe_byteses = 15;
   // The details of the vibe scalar array
 }
 
@@ -114,14 +119,8 @@ message SetVibeDetailsRequest {
   VibeScalar vibe_scalar = 2;
 }
 
-// the new vibe of the server
-message SetVibeDetailsResponse {
-  string previous_vibe = 1;
-  string vibe = 2;
-}
-
 // The vibe object of the server
-message VibeObject {
+message SomeVibeObject {
   // The vibe of the server
   string vibe = 1;
 }
@@ -129,13 +128,13 @@ message VibeObject {
 // The request to set multiple vibe objects on the server
 message SetVibeObjectsRequest {
   // The details of the vibe
-  repeated VibeObject vibe_object = 1;
+  repeated SomeVibeObject vibe_object = 1;
 }
 
 // The response to set multiple vibe objects on the server
 message SetVibeObjectsResponse {
   // The details of the vibe
-  repeated VibeObject vibe_object = 1;
+  repeated SomeVibeObject vibe_object = 1;
 }
 
 // This is a complex comment to test string processing.
@@ -148,19 +147,19 @@ message SetVibeObjectsResponse {
 //   - Indented item 1
 //   - Indented item 2
 service VibeService {
-  /*
-   * This is a block comment
-   * with multiple lines
-   * to test block handling
-   * "Hello World"
-   */
+/*
+ * This is a block comment
+ * with multiple lines
+ * to test block handling
+ * "Hello World", a `backtick`, and a path like C:\vibes\new
+ */
   rpc SetVibe(SetVibeRequest) returns (SetVibeResponse) {}
   // Get Vibe
   // of the server
   //
   rpc GetVibe(GetVibeRequest) returns (GetVibeResponse) {}
   // Set vibe details
-  rpc SetVibeDetails(SetVibeDetailsRequest) returns (SetVibeDetailsResponse) {}
+  rpc SetVibeDetails(SetVibeDetailsRequest) returns (SetVibeResponse) {}
   // Set the vibe arrays
   rpc SetVibeArray(SetVibeArrayRequest) returns (SetVibeArrayResponse) {}
 

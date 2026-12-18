@@ -1,0 +1,31 @@
+syntax = "proto3";
+package fixture.types;
+
+option java_package = "example.data";
+
+import "google/protobuf/any.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+message Envelope {
+  enum State {
+    UNSET = 0;
+    OPEN = 1;
+  }
+  message Request {
+    // User-supplied "value" with a $dollar and a backslash \.
+    string user_id = 1 [json_name = "userID"];
+    map<string, State> labels = 2;
+    repeated Request children = 3;
+    optional uint64 size = 4;
+    oneof contact {
+      string email = 5;
+      string phone = 6;
+    }
+    google.protobuf.Timestamp created_at = 7;
+    google.protobuf.BytesValue bytes = 8;
+    google.protobuf.Struct metadata = 9;
+    google.protobuf.Any payload = 10;
+  }
+}

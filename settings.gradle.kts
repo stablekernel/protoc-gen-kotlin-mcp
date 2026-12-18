@@ -1,19 +1,13 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
         mavenCentral()
-        maven("https://maven.pkg.jetbrains.space/public/p/krpc/grpc")
-        mavenLocal()
-        google()
+        gradlePluginPortal()
     }
 }
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.8.0"
+
+dependencyResolutionManagement {
+    repositories { mavenCentral() }
 }
-include(
-    "grpc-server",
-    "wire-compiler",
-    "wire-kotlin-generator",
-    "mcp-proto",
-)
+
 rootProject.name = "protoc-gen-kotlin-mcp"
+include("mcp-runtime", "grpc-server", "mcp-proto")

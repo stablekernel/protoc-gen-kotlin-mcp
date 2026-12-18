@@ -1,28 +1,48 @@
+import com.google.protobuf.gradle.remove
+
 plugins {
-    kotlin("jvm") version "2.1.20"
-    id ("com.google.protobuf") version "0.9.4"
-    id (libs.plugins.serialization.get().pluginId) version "2.1.20"
+    application
+    alias(libs.plugins.kotlin)
+    alias(libs.plugins.protobuf)
+    alias(libs.plugins.wire) apply false
 }
 
-group = "com.stablekernel"
-version = "1.0-SNAPSHOT"
+allprojects {
+    group = "com.stablekernel"
+    version = providers.gradleProperty("version").getOrElse("1.0-SNAPSHOT")
 
-repositories {
-    mavenCentral()
-    google()
-    maven("https://plugins.gradle.org/m2/")
+    tasks.withType<Test>().configureEach { useJUnitPlatform() }
 }
+
+kotlin { jvmToolchain(17) }
+application { mainClass.set("com.stablekernel.mcp.MainKt") }
 
 dependencies {
+    implementation(libs.protobuf.java)
+    implementation(libs.kotlinpoet)
+    implementation(libs.json)
     testImplementation(kotlin("test"))
-
-    implementation("com.google.protobuf:protobuf-java:4.28.2")
-    implementation("com.google.protobuf:protobuf-java-util:4.31.1")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-tasks.test {
-    useJUnitPlatform()
+tasks.jar {
+    manifest.attributes["Implementation-Version"] = project.version
 }
-kotlin {
-    jvmToolchain(23)
+
+// Build the test fixture exactly as protoc sees it, including imports and comments.
+protobuf {
+    protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
+    generateProtoTasks {
+        ofSourceSet("test").configureEach {
+            builtins { remove("java") }
+            generateDescriptorSet = true
+            descriptorSetOptions.includeImports = true
+            descriptorSetOptions.includeSourceInfo = true
+        }
+    }
+}
+
+tasks.processTestResources {
+    dependsOn("generateTestProto")
+    from(layout.buildDirectory.file("generated/sources/proto/test/descriptor_set.desc"))
 }

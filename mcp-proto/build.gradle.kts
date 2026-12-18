@@ -1,53 +1,76 @@
+import com.google.protobuf.gradle.id
+import com.google.protobuf.gradle.remove
+
 plugins {
     application
-    kotlin("jvm") version "2.1.20"
-    kotlin("plugin.serialization") version "2.1.20"
-    alias(libs.plugins.ktor)
-    id("jacoco")
+    alias(libs.plugins.kotlin)
+    alias(libs.plugins.protobuf)
+    alias(libs.plugins.wire)
 }
 
-val versionInput: String? = findProperty("version") as String?
-val version = versionInput ?: "1.0-SNAPSHOT"
-
-repositories {
-    mavenCentral()
-    google()
-    maven("https://plugins.gradle.org/m2/")
-}
-
+kotlin { jvmToolchain(17) }
 application {
-    mainClass = "examples.v1.McpVibeServiceServerKt"
-    applicationDefaultJvmArgs = listOf("-Dapp.version=$version")
+    applicationName = "mcp-vibe"
+    mainClass.set("com.stablekernel.vibe.MainKt")
 }
 
-sourceSets {
-    main {
-        java {
-            srcDir("src/main/kotlin")
+dependencies {
+    implementation(project(":mcp-runtime"))
+    implementation(project(":grpc-server"))
+    runtimeOnly(libs.slf4j.nop)
+    testImplementation(kotlin("test"))
+    testImplementation(libs.mcp.client)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+val protoDir = rootProject.file("protos")
+sourceSets.main { proto.srcDir(protoDir) }
+
+wire {
+    sourcePath { srcDir(protoDir) }
+    kotlin { rpcRole = "client" }
+}
+
+val pluginDist = rootProject.layout.buildDirectory.dir("install/protoc-gen-kotlin-mcp")
+protobuf {
+    protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
+    plugins {
+        id("kotlin-mcp") {
+            path = pluginDist.get().file("bin/protoc-gen-kotlin-mcp").asFile.absolutePath
+        }
+    }
+    generateProtoTasks {
+        all().configureEach {
+            dependsOn(":installDist")
+            inputs.dir(pluginDist)
+            builtins { remove("java") }
+            plugins { id("kotlin-mcp") }
         }
     }
 }
-dependencies {
-    implementation(libs.wire.runtime)
-    implementation(libs.wire.schema)
-    implementation(libs.wire.grpc.client)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.datetime)
-    implementation(libs.okio)
-    implementation(libs.mcp.kotlin)
-    implementation(libs.bundles.ktor.client)
-    implementation(libs.bundles.ktor.server)
-    implementation(libs.okhttp)
-    implementation(libs.logback.classic)
-    implementation(libs.bouncy.castle)
-    implementation(libs.bouncy.castle.ssl)
+
+tasks.test {
+    dependsOn(tasks.installDist)
+    val installation = layout.buildDirectory.dir("install/mcp-vibe")
+    inputs.dir(installation)
+    systemProperty("vibe.command", installation.get().file("bin/mcp-vibe").asFile.absolutePath)
 }
 
-ktor {
-    fatJar {
-        archiveFileName.set("protoc-gen-kotlin-mcp-server-$version.jar")
-    }
+// Compile the generator's multi-service fixtures as well, without shipping them in mcp-vibe.
+// The Wire Gradle plugin only targets main, so invoke the same compiler for the test source set.
+val fixtureDir = rootProject.file("src/test/proto")
+sourceSets.test { proto.srcDir(fixtureDir) }
+val wireCompiler by configurations.creating
+dependencies {
+    wireCompiler(libs.wire.compiler)
+    testImplementation(libs.protobuf.java)
 }
-kotlin {
-    jvmToolchain(libs.versions.java.get().toInt())
+val generateTestWire by tasks.registering(JavaExec::class) {
+    val output = layout.buildDirectory.dir("generated/source/testWire")
+    inputs.dir(fixtureDir)
+    outputs.dir(output)
+    classpath = wireCompiler
+    mainClass.set("com.squareup.wire.WireCompiler")
+    args("--proto_path=$fixtureDir", "--kotlin_out=${output.get().asFile}")
 }
+kotlin.sourceSets.test { kotlin.srcDir(generateTestWire) }

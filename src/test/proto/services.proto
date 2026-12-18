@@ -1,0 +1,17 @@
+syntax = "proto3";
+package fixture;
+option java_package = "example.api";
+
+import "payload.proto";
+import "google/protobuf/empty.proto";
+
+service Directory {
+  rpc FindUser2(types.Envelope.Request) returns (google.protobuf.Empty);
+  rpc Watch(types.Envelope.Request) returns (stream types.Envelope.Request);
+  rpc Upload(stream types.Envelope.Request) returns (google.protobuf.Empty);
+  rpc Chat(stream types.Envelope.Request) returns (stream types.Envelope.Request);
+}
+
+service Archive {
+  rpc Restore(google.protobuf.Empty) returns (types.Envelope.Request);
+}
